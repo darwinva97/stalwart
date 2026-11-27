@@ -62,6 +62,13 @@ jobs:
         run: |
           # Cada fase añade sus pruebas a bezenti/pruebas.sh (fase 1: fidelidad del generador y modelo de pago).
           if [ -f bezenti/pruebas.sh ]; then bash bezenti/pruebas.sh; else echo "sin pruebas propias todavía"; fi
+      - name: Guardar el binario para la imagen
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stalwart-bezenti
+          path: target/release/stalwart
+          retention-days: 7
       - name: Empaquetar
         if: startsWith(github.ref, 'refs/tags/bezenti-v') || github.event_name == 'workflow_dispatch'
         run: |
@@ -78,3 +85,39 @@ jobs:
           files: |
             stalwart-bezenti-${{ env.TARGET }}.tar.gz
             stalwart-bezenti-${{ env.TARGET }}.tar.gz.sha256
+
+  imagen:
+    name: Imagen de contenedor (ghcr.io)
+    needs: compilar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/bezenti'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: stalwart-bezenti
+      - name: Etiquetas
+        id: meta
+        run: |
+          echo "sha=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/stalwart" >> "$GITHUB_OUTPUT"
+      - name: Construir (sin publicar) y probar que arranca
+        run: |
+          chmod +x stalwart
+          docker build -f Dockerfile.bezenti -t prueba:local .
+          docker run --rm --entrypoint /usr/local/bin/stalwart prueba:local --help | head -5
+          # no debe faltar ninguna biblioteca dinámica
+          docker run --rm --entrypoint sh prueba:local -c '! ldd /usr/local/bin/stalwart | grep "not found"'
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publicar
+        run: |
+          docker tag prueba:local "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.sha }}"
+          docker push "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.sha }}"
+          echo "Imagen: ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
