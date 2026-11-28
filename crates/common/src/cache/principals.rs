@@ -186,6 +186,8 @@ impl Server {
                     id: domain_id,
                     // [fragmento SEL eliminado: 8 líneas]
                     #[cfg(feature = "bezenti")]
+                    directory_id: domain.directory_id.map(|id| id.id() as u32),
+                    #[cfg(feature = "bezenti")]
                     tenant_id: domain.member_tenant_id.map(|id| id.document_id()),
                     catch_all: domain.catch_all_address.map(|s| s.into_boxed_str()),
                     sub_addressing_custom,

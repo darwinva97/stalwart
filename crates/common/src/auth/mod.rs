@@ -67,6 +67,10 @@ pub struct DomainCache {
     pub names: Box<[Box<str>]>,
     pub id: u32,
     // [fragmento SEL eliminado: 8 líneas]
+    /// bezenti (fase 9): directorio propio del dominio (`directoryId`), con prioridad sobre el predeterminado.
+    /// Misma clave que el mapa `storage.directories` (bezenti/especificaciones/directorios-por-dominio.md).
+    #[cfg(feature = "bezenti")]
+    pub directory_id: Option<u32>,
     /// bezenti: inquilino dueño del dominio (`memberTenantId`).
     #[cfg(feature = "bezenti")]
     pub tenant_id: Option<u32>,

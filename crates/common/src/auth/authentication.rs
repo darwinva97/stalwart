@@ -705,6 +705,13 @@ impl Server {
     ) -> trc::Result<Option<&Arc<Directory>>> {
         // [fragmento SEL eliminado: 14 líneas]
 
+        // bezenti (fase 9): el directorio del dominio, si lo tiene; dominio desconocido → predeterminado
+        // (bezenti/especificaciones/directorios-por-dominio.md, §3).
+        #[cfg(feature = "bezenti")]
+        if let Some(domain) = self.domain(domain_name).await? {
+            return Ok(self.get_directory_for_cached_domain(&domain));
+        }
+
         Ok(self.get_default_directory())
     }
 
@@ -741,12 +748,39 @@ impl Server {
     fn get_directory_for_issuer(&self, issuer: &str) -> Option<&Arc<Directory>> {
         // [fragmento SEL eliminado: 18 líneas]
 
+        // bezenti (fase 9): el token va al directorio OIDC que acepta su emisor SOLO si es exactamente uno; con
+        // cero o varios se enruta por el dominio de sus claims (bezenti/especificaciones/directorios-por-dominio.md, §2.3).
+        #[cfg(feature = "bezenti")]
+        {
+            let mut accepting = self
+                .core
+                .storage
+                .directories
+                .values()
+                .filter(|directory| directory.accepts_oidc_issuer(issuer));
+            if let (Some(directory), None) = (accepting.next(), accepting.next()) {
+                return Some(directory);
+            }
+        }
+
         None
     }
 
     #[cfg_attr(not(feature = "enterprise"), allow(unused_variables))]
     pub fn get_directory_for_cached_domain(&self, domain: &DomainCache) -> Option<&Arc<Directory>> {
         // [fragmento SEL eliminado: 11 líneas]
+
+        // bezenti (fase 9): `directoryId` del dominio, con prioridad sobre el predeterminado. Un id que ya no está
+        // en el mapa (objeto borrado y configuración sin recargar) cae al predeterminado; un directorio que no pudo
+        // cargarse SÍ está en el mapa (como `Unavailable`) y falla de forma explícita
+        // (bezenti/especificaciones/directorios-por-dominio.md, §3).
+        #[cfg(feature = "bezenti")]
+        if let Some(directory) = domain
+            .directory_id
+            .and_then(|directory_id| self.get_directory(&directory_id))
+        {
+            return Some(directory);
+        }
 
         self.get_default_directory()
     }
